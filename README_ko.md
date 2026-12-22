@@ -9,7 +9,7 @@
 
   <br />
 
-  <h1>skill-ssh-servers</h1>
+  <h1>Skill SSH Servers</h1>
 
   <p>
     <strong>AI 코딩 에이전트를 위한 안전한 SSH 키 전용 원격 실행 도구.</strong><br />

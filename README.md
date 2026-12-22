@@ -9,7 +9,7 @@
 
   <br />
 
-  <h1>skill-ssh-servers</h1>
+  <h1>Skill SSH Servers</h1>
 
   <p>
     <strong>Safe, key-only SSH remote execution for AI coding agents.</strong><br />
