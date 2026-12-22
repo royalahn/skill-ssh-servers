@@ -1,5 +1,9 @@
 # Workspace Rules
 
+## Environment & Credential Protection
+
+- **NEVER** read, open, print, or inspect `.env` under any circumstances (regardless of the task or tool used).
+
 ## Linux Server Access
 
 - Whenever connecting to or running commands on Linux servers in this workspace, ALWAYS load and use the `ssh-servers` skill (`.agents/skills/ssh-servers/SKILL.md`) via `.agents/skills/ssh-servers/scripts/ssh-exec.ps1`.
