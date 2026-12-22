@@ -1,18 +1,118 @@
-# hugh-servers
+<div align="right">
+  🌐 <b>English</b> · <a href="README_ko.md">한국어</a>
+</div>
 
-**English** | [한국어](README_ko.md)
+<div align="center">
+  <h1>skill-ssh-servers</h1>
 
-A workspace configuration and helper toolkit for safely running remote commands on Linux servers using SSH key-only authentication—designed for use with AI coding agents.
+  <p>
+    <strong>Safe, key-only SSH remote execution for AI coding agents.</strong><br />
+    Inspect and manage Linux servers through an isolated PowerShell wrapper—without ever exposing credentials or private keys.
+  </p>
 
-## Overview
+  <p>
+    <a href="https://github.com/royalahn/skill-ssh-servers/stargazers"><img src="https://img.shields.io/github/stars/royalahn/skill-ssh-servers?style=for-the-badge&logo=github&color=18181b" alt="GitHub Stars" /></a>
+    <a href=".agents/skills/ssh-servers/scripts/ssh-exec.ps1"><img src="https://img.shields.io/badge/PowerShell-Windows-5391FE?style=for-the-badge&logo=powershell&logoColor=white" alt="PowerShell" /></a>
+    <a href=".agents/skills/ssh-servers/SKILL.md"><img src="https://img.shields.io/badge/Agent-Skill-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white" alt="Agent Skill" /></a>
+    <a href="#-security-design"><img src="https://img.shields.io/badge/SSH-Key_Only-34A853?style=for-the-badge&logo=linux&logoColor=white" alt="SSH Key Only" /></a>
+  </p>
 
-This repository provides:
+  <p>
+    <a href="#-overview"><b>Overview</b></a> &bull;
+    <a href="#-quick-setup"><b>Quick Setup</b></a> &bull;
+    <a href="#-usage"><b>Usage</b></a> &bull;
+    <a href="#-security-design"><b>Security</b></a> &bull;
+    <a href="README_ko.md"><b>한국어 문서</b></a>
+  </p>
+</div>
 
-- **Workspace rules (`GEMINI.md`)** that prevent AI agents from reading `.env`, inspecting SSH key directories, accessing private keys, or invoking `ssh` directly.
-- **An agent skill (`.agents/skills/ssh-servers/SKILL.md`)** instructing AI agents how to inspect and manage remote Linux servers through a safe wrapper script.
-- **A PowerShell execution script (`.agents/skills/ssh-servers/scripts/ssh-exec.ps1`)** that parses `.env` without exposing values, enforces SSH key-only authentication, restricts temporary key file permissions, and cleans up temporary copies immediately after execution.
+---
 
-## Repository Structure
+## 🔍 Overview
+
+* **Workspace Rules (`GEMINI.md`)**:
+  * Prohibits AI agents from reading `.env`, listing or inspecting the SSH key directory, accessing private keys, or invoking `ssh` directly.
+* **Agent Skill (`.agents/skills/ssh-servers/SKILL.md`)**:
+  * Guides AI agents to inspect and manage remote Linux servers exclusively through the bundled helper script.
+* **PowerShell Execution Wrapper (`.agents/skills/ssh-servers/scripts/ssh-exec.ps1`)**:
+  * Parses `.env` without printing values, enforces SSH key-only authentication, locks down temporary key permissions, and deletes temporary files immediately after execution.
+
+---
+
+## 🔧 Quick Setup
+
+### Prerequisites
+* **Windows** with PowerShell (`pwsh`)
+* **OpenSSH Client** (`ssh` available in `PATH`)
+* **SSH private key files (`*.key`)** stored in a local directory outside this repository
+
+### 1. Create `.env` from the template
+```powershell
+Copy-Item .env.example .env
+```
+
+### 2. Configure `.env`
+Add your target servers (`SERVER_NAME=<IPv4_ADDRESS>`) and SSH connection settings:
+
+```dotenv
+# Servers
+SERVER_01=192.0.2.10
+SERVER_02=192.0.2.11
+
+# Credentials
+USER_NAME=ubuntu
+SSH_PORT=22
+SSH_KEY_PATH=C:\path\to\your\ssh-keys
+```
+
+### 3. Prepare SSH key files
+Place one matching `*.key` file per server inside `SSH_KEY_PATH`. The script matches filenames (case-insensitively) whose base name ends with the server name using `_` or `-`:
+* `SERVER_01.key`
+* `server-01.key`
+* `ssh-key-server-01.key`
+
+> **Tip:** Never track `.env` or private key files in Git. Both are already excluded in [`.gitignore`](.gitignore).
+
+---
+
+## 🚀 Usage
+
+Run all commands from the repository root with PowerShell (`pwsh`):
+
+### List configured servers
+```powershell
+& ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" -List
+```
+
+### Run a command on all servers
+```powershell
+& ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" -Server all -Command "uptime"
+```
+
+### Run a command on specific servers (comma-separated)
+```powershell
+& ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" -Server "SERVER_01,SERVER_02" -Command "df -h"
+```
+
+### Set a custom connection timeout (default: `10` seconds)
+```powershell
+& ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" -Server "SERVER_01" -Command "uptime" -Timeout 15
+```
+
+---
+
+## 🔒 Security Design
+
+* **Key-Only Authentication**:
+  * Enforces `BatchMode=yes`, `PasswordAuthentication=no`, `PubkeyAuthentication=yes`, `IdentitiesOnly=yes`, and `StrictHostKeyChecking=accept-new`.
+* **Isolated Temporary Keys**:
+  * Copies the matched `*.key` file into a unique temporary directory, restricts NTFS permissions to read-only for the current Windows user via `icacls`, and removes the directory in a `finally` block right after execution.
+* **Zero Credential Exposure to Agents**:
+  * `GEMINI.md` and `SKILL.md` strictly isolate `.env` and the SSH key directory from AI agent access.
+
+---
+
+## 📦 Repository Structure
 
 ```text
 .
@@ -28,72 +128,3 @@ This repository provides:
 ├── README.md
 └── README_ko.md
 ```
-
-## Prerequisites
-
-- **Windows** with PowerShell (`pwsh`)
-- **OpenSSH Client** (`ssh` available in `PATH`)
-- **SSH private key files (`*.key`)** stored in a local directory outside this repository
-
-## Setup
-
-1. **Create `.env` from the template:**
-
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-
-2. **Configure `.env`:**
-
-   Add your target servers (as `SERVER_NAME=<IPv4_ADDRESS>`) and SSH settings:
-
-   ```dotenv
-   # Servers
-   SERVER_01=192.0.2.10
-   SERVER_02=192.0.2.11
-
-   # Credentials
-   USER_NAME=ubuntu
-   SSH_PORT=22
-   SSH_KEY_PATH=C:\path\to\your\ssh-keys
-   ```
-
-3. **Prepare SSH key files:**
-
-   Place one matching `*.key` file per server in `SSH_KEY_PATH`. The script matches key filenames (case-insensitively) whose base name ends with the server name using either `_` or `-` (for example, `SERVER_01.key`, `server-01.key`, or `ssh-key-server-01.key`).
-
-   > **Note:** Never place private keys or `.env` files into Git tracking. Both are ignored by `.gitignore`.
-
-## Usage
-
-Run all commands from the repository root with PowerShell:
-
-1. **List configured servers** (prints server names only):
-
-   ```powershell
-   & ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" -List
-   ```
-
-2. **Run a command on all servers:**
-
-   ```powershell
-   & ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" -Server all -Command "uptime"
-   ```
-
-3. **Run a command on specific servers** (comma-separated):
-
-   ```powershell
-   & ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" -Server "SERVER_01,SERVER_02" -Command "df -h"
-   ```
-
-4. **Set a custom connection timeout** (default: `10` seconds):
-
-   ```powershell
-   & ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" -Server "SERVER_01" -Command "uptime" -Timeout 15
-   ```
-
-## Security Design
-
-- **Key-only authentication:** `ssh-exec.ps1` enforces `BatchMode=yes`, `PasswordAuthentication=no`, `PubkeyAuthentication=yes`, `IdentitiesOnly=yes`, and `StrictHostKeyChecking=accept-new`.
-- **Isolated temporary keys:** Before connecting, the matched `*.key` file is copied to a temporary folder, locked down to read-only access for the current Windows user via `icacls`, and deleted in a `finally` block once execution finishes.
-- **No credential exposure to agents:** `GEMINI.md` and `SKILL.md` strictly prohibit reading `.env`, listing the SSH key directory, or calling `ssh` directly with raw IPs or credentials.
