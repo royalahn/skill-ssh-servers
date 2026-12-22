@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>skill-ssh-servers — AI 에이전트를 위한 안전한 SSH 키 전용 실행 도구</title>
+    <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Google Sans"', 'Paperlogy', 'sans-serif'],
+                        mono: ['"Google Sans Code"', 'Paperlogy', 'monospace'],
+                    },
+                    colors: {
+                        gray: {
+                            900: '#0f1115',
+                            800: '#161b22',
+                            700: '#21262d',
+                        }
+                    },
+                    animation: {
+                        'float': 'float 6s ease-in-out infinite',
+                        'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'fade-in-up': 'fadeInUp 0.8s ease-out forwards',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0)' },
+                            '50%': { transform: 'translateY(-14px)' },
+                        },
+                        fadeInUp: {
+                            '0%': { opacity: '0', transform: 'translateY(20px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <script>
+        // 초기 테마 설정 (기본값 Light)
+        if (localStorage.theme === 'dark') {
+            document.documentElement.classList.add('dark');
+        } else {
+            document.documentElement.classList.remove('dark');
+        }
+
+        function toggleTheme() {
+            if (document.documentElement.classList.contains('dark')) {
+                document.documentElement.classList.remove('dark');
+                localStorage.theme = 'light';
+            } else {
+                document.documentElement.classList.add('dark');
+                localStorage.theme = 'dark';
+            }
+            updateThemeIcon();
+        }
+
+        function updateThemeIcon() {
+            const isDark = document.documentElement.classList.contains('dark');
+            const sunIcon = document.getElementById('sun-icon');
+            const moonIcon = document.getElementById('moon-icon');
+            if (sunIcon && moonIcon) {
+                sunIcon.style.display = isDark ? 'block' : 'none';
+                moonIcon.style.display = isDark ? 'none' : 'block';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', updateThemeIcon);
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Code:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/fonts-archive/Paperlogy/Paperlogy.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        html, body {
+            overflow-x: hidden;
+            scroll-behavior: smooth;
+        }
+        body {
+            font-family: 'Google Sans', 'Paperlogy', sans-serif;
+            transition: background-color 0.3s ease, color 0.3s ease;
+            word-break: keep-all;
+        }
+        .glass-header {
+            background: rgba(255, 255, 255, 0.72);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+            transition: all 0.3s ease;
+        }
+        .dark .glass-header {
+            background: rgba(15, 17, 21, 0.72);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .gradient-text {
+            background: linear-gradient(to right, #0ea5e9, #6366f1, #a855f7);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-size: 200% auto;
+            animation: shine 4s linear infinite;
+        }
+        .dark .gradient-text {
+            background: linear-gradient(to right, #38bdf8, #818cf8, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-size: 200% auto;
+        }
+        @keyframes shine {
+            to { background-position: 200% center; }
+        }
+        .feature-card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+        }
+        .feature-card:hover {
+            transform: translateY(-5px);
+        }
+        .light-card-hover:hover {
+            box-shadow: 0 20px 25px -5px rgba(14, 165, 233, 0.1), 0 10px 10px -5px rgba(14, 165, 233, 0.04);
+            border-color: #7dd3fc;
+        }
+        .dark .dark-card-hover:hover {
+            box-shadow: 0 0 25px rgba(56, 189, 248, 0.12);
+            border-color: #38bdf8;
+        }
+        .glow-bg {
+            position: absolute;
+            width: 100%;
+            max-width: 800px;
+            height: 800px;
+            background: radial-gradient(circle, rgba(14, 165, 233, 0.08) 0%, rgba(255, 255, 255, 0) 70%);
+            top: -300px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: -1;
+            pointer-events: none;
+            transition: all 0.5s ease;
+        }
+        .dark .glow-bg {
+            background: radial-gradient(circle, rgba(56, 189, 248, 0.1) 0%, rgba(15, 17, 21, 0) 70%);
+        }
+        .reveal {
+            opacity: 0;
+            transform: translateY(30px);
+            transition: all 0.8s ease-out;
+        }
+        .reveal.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        /* Terminal window styles */
+        .terminal-window {
+            border-radius: 0.75rem;
+            overflow: hidden;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+        }
+        .dark .terminal-window {
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+            border: 1px solid #21262d;
+        }
+        .terminal-header {
+            padding: 0.75rem 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            background: #e2e8f0;
+            border-bottom: 1px solid #cbd5e1;
+        }
+        .dark .terminal-header {
+            background: #0f1115;
+            border-bottom: 1px solid #21262d;
+        }
+        .terminal-dot { width: 12px; height: 12px; border-radius: 50%; }
+        .dot-red { background: #ff5f56; }
+        .dot-yellow { background: #ffbd2e; }
+        .dot-green { background: #27c93f; }
+        pre, code, .code-block { font-family: 'Google Sans Code', 'Paperlogy', monospace; }
+
+        .faq-item {
+            transition: all 0.3s ease;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-[#0f1115] text-slate-900 dark:text-slate-200 min-h-screen flex flex-col selection:bg-sky-200 selection:text-sky-900 dark:selection:bg-sky-500/30 dark:selection:text-sky-200">
+
+    <div class="glow-bg"></div>
+
+    <!-- Header Section -->
+    <header class="glass-header sticky top-0 z-50 py-4 px-6 sm:px-12 lg:px-24">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <a href="#" class="flex items-center gap-3 group">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center text-white shadow-lg group-hover:scale-105 transition-transform duration-300">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path>
+                    </svg>
+                </div>
+                <h1 class="text-xl md:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                    skill-ssh-<span class="gradient-text">servers</span>
+                </h1>
+            </a>
+            <nav class="hidden md:block">
+                <ul class="flex space-x-8 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                    <li><a href="#overview" class="hover:text-sky-500 dark:hover:text-sky-400 transition-colors">개요</a></li>
+                    <li><a href="#setup" class="hover:text-sky-500 dark:hover:text-sky-400 transition-colors">빠른 설정</a></li>
+                    <li><a href="#usage" class="hover:text-sky-500 dark:hover:text-sky-400 transition-colors">사용법</a></li>
+                    <li><a href="#security" class="hover:text-sky-500 dark:hover:text-sky-400 transition-colors">보안 설계</a></li>
+                    <li><a href="#faq" class="hover:text-sky-500 dark:hover:text-sky-400 transition-colors">FAQ</a></li>
+                </ul>
+            </nav>
+            <div class="flex items-center gap-4">
+                <!-- Theme Toggle Button -->
+                <button onclick="toggleTheme()" class="p-2 rounded-full bg-slate-200 dark:bg-gray-800 text-slate-600 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-gray-700 transition-colors" aria-label="Toggle Theme">
+                    <!-- Sun Icon (shows in dark mode) -->
+                    <svg id="sun-icon" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                    <!-- Moon Icon (shows in light mode) -->
+                    <svg id="moon-icon" class="w-5 h-5 block" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+                </button>
+
+                <a href="https://github.com/royalahn/skill-ssh-servers" target="_blank" rel="noopener noreferrer" class="hidden sm:flex px-5 py-2.5 rounded-full bg-slate-900 dark:bg-white/10 hover:bg-slate-800 dark:hover:bg-white/20 text-white font-medium text-sm transition-all border border-transparent dark:border-white/10 items-center gap-2">
+                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.865 8.166 6.839 9.489.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.603-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.464-1.11-1.464-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.831.092-.646.35-1.086.636-1.336-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.578 9.578 0 0112 6.836c.85.004 1.705.114 2.504.336 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.578.688.48C19.138 20.161 22 16.418 22 12c0-5.523-4.477-10-10-10z"></path></svg>
+                    GitHub
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Section -->
+    <main class="flex-grow pb-24 px-6 sm:px-12 lg:px-24 pt-10">
+        <div class="max-w-7xl mx-auto space-y-28">
+
+            <!-- Hero Section -->
+            <section class="pt-6 lg:pt-12">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+                    <div class="lg:col-span-6 space-y-7 animate-fade-in-up">
+                        <div class="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-sky-100/80 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-500/20 text-sky-700 dark:text-sky-300 text-xs sm:text-sm font-semibold">
+                            <i class="fa-solid fa-shield-halved"></i>
+                            <span>AI 코딩 에이전트를 위한 SSH 키 전용 실행 도구</span>
+                        </div>
+
+                        <h2 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight text-slate-900 dark:text-white">
+                            자격 증명 노출 없이<br />
+                            <span class="gradient-text">안전한 원격 서버 제어</span>
+                        </h2>
+
+                        <p class="text-base sm:text-lg text-slate-600 dark:text-slate-400 leading-relaxed max-w-xl">
+                            <code class="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-gray-800 text-slate-800 dark:text-sky-300 text-sm">.env</code> 파일과 SSH 개인 키를 AI 에이전트로부터 완전히 격리합니다. PowerShell 래퍼 스크립트가 키 전용 인증, 임시 키 권한 잠금, 실행 직후 즉시 삭제까지 자동으로 처리합니다.
+                        </p>
+
+                        <div class="flex flex-wrap items-center gap-4 pt-2">
+                            <a href="#setup" class="px-7 py-3.5 rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-semibold text-sm sm:text-base shadow-lg shadow-sky-500/25 hover:shadow-sky-500/40 transition-all duration-300 flex items-center gap-2.5">
+                                <i class="fa-solid fa-rocket"></i>
+                                <span>빠른 시작하기</span>
+                            </a>
+                            <a href="https://github.com/royalahn/skill-ssh-servers" target="_blank" rel="noopener noreferrer" class="px-7 py-3.5 rounded-full bg-white dark:bg-gray-800 hover:bg-slate-100 dark:hover:bg-gray-700 text-slate-800 dark:text-slate-200 font-semibold text-sm sm:text-base border border-slate-200 dark:border-gray-700 transition-all duration-300 flex items-center gap-2.5">
+                                <i class="fa-brands fa-github text-lg"></i>
+                                <span>GitHub 저장소</span>
+                            </a>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-x-6 gap-y-3 pt-3 text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
+                            <span class="flex items-center gap-2"><i class="fa-brands fa-windows text-sky-500"></i> Windows PowerShell</span>
+                            <span class="flex items-center gap-2"><i class="fa-solid fa-key text-emerald-500"></i> Key-Only Auth</span>
+                            <span class="flex items-center gap-2"><i class="fa-solid fa-eye-slash text-indigo-500"></i> Zero Credential Exposure</span>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-6 relative">
+                        <div class="animate-float relative">
+                            <!-- Mascot Badge -->
+                            <div class="hidden sm:flex items-center gap-3 absolute -top-10 -right-4 z-20 px-4 py-2.5 rounded-2xl bg-white/95 dark:bg-gray-800/95 border border-slate-200 dark:border-gray-700 shadow-xl backdrop-blur-md">
+                                <img src="assets/bear.png" alt="skill-ssh-servers Mascot" class="w-14 h-14 object-contain" />
+                                <div class="pr-1">
+                                    <p class="text-xs font-bold text-slate-900 dark:text-white">Key-Only Guardian</p>
+                                    <p class="text-[11px] text-slate-500 dark:text-slate-400">임시 키 자동 격리 &amp; 삭제</p>
+                                </div>
+                            </div>
+
+                            <!-- Hero Terminal -->
+                            <div class="terminal-window bg-slate-900 text-slate-100">
+                                <div class="terminal-header">
+                                    <div class="flex items-center gap-2">
+                                        <span class="terminal-dot dot-red"></span>
+                                        <span class="terminal-dot dot-yellow"></span>
+                                        <span class="terminal-dot dot-green"></span>
+                                        <span class="ml-2 text-xs font-mono text-slate-600 dark:text-slate-400">pwsh — skill-ssh-servers</span>
+                                    </div>
+                                    <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold">
+                                        BatchMode=yes
+                                    </span>
+                                </div>
+                                <div class="p-6 text-xs sm:text-sm font-mono leading-relaxed space-y-4 overflow-x-auto bg-[#0d1117]">
+                                    <div>
+                                        <span class="text-sky-400">PS&gt;</span>
+                                        <span class="text-slate-200"> &amp; ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" -List</span>
+                                        <div class="mt-1.5 pl-3 text-emerald-400">
+                                            SERVER_01<br />
+                                            SERVER_02
+                                        </div>
+                                    </div>
+                                    <div class="pt-1 border-t border-slate-800">
+                                        <span class="text-sky-400">PS&gt;</span>
+                                        <span class="text-slate-200"> &amp; ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" `</span><br />
+                                        <span class="text-indigo-300 pl-4">-Server "SERVER_01,SERVER_02" -Command "uptime"</span>
+                                        <div class="mt-2 space-y-2 text-slate-300">
+                                            <div>
+                                                <span class="text-amber-300 font-semibold">=== SERVER_01 ===</span><br />
+                                                <span class="text-slate-400">13:45:12 up 42 days, 6:18, load average: 0.08, 0.12, 0.10</span>
+                                            </div>
+                                            <div>
+                                                <span class="text-amber-300 font-semibold">=== SERVER_02 ===</span><br />
+                                                <span class="text-slate-400">13:45:13 up 19 days, 11:04, load average: 0.03, 0.06, 0.05</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Overview Section -->
+            <section id="overview" class="scroll-mt-24 reveal">
+                <div class="text-center max-w-3xl mx-auto mb-14">
+                    <span class="text-xs font-bold uppercase tracking-widest text-sky-600 dark:text-sky-400">Architecture</span>
+                    <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white mt-2 mb-4">
+                        3계층 격리 구조로 완성한 <span class="gradient-text">안전한 서버 운영</span>
+                    </h2>
+                    <p class="text-slate-600 dark:text-slate-400">
+                        워크스페이스 규칙, 에이전트 스킬, 그리고 PowerShell 실행 래퍼가 유기적으로 결합되어 AI 에이전트의 실수로 인한 자격 증명 유출을 원천 차단합니다.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-7">
+                    <div class="feature-card light-card-hover dark-card-hover p-8 rounded-2xl bg-white dark:bg-gray-800/80 border border-slate-200 dark:border-gray-700/80 flex flex-col">
+                        <div class="w-12 h-12 rounded-xl bg-sky-100 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center text-xl mb-6">
+                            <i class="fa-solid fa-file-shield"></i>
+                        </div>
+                        <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-2">워크스페이스 규칙</h3>
+                        <p class="text-xs font-mono text-sky-600 dark:text-sky-400 mb-4">GEMINI.md</p>
+                        <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                            어떤 작업이나 도구를 사용하더라도 <code class="text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-gray-900">.env</code> 열람, SSH 키 디렉터리 조회, 개인 키 접근, 직접적인 <code class="text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-gray-900">ssh</code> 호출을 엄격히 금지합니다.
+                        </p>
+                    </div>
+
+                    <div class="feature-card light-card-hover dark-card-hover p-8 rounded-2xl bg-white dark:bg-gray-800/80 border border-slate-200 dark:border-gray-700/80 flex flex-col">
+                        <div class="w-12 h-12 rounded-xl bg-indigo-100 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-xl mb-6">
+                            <i class="fa-solid fa-robot"></i>
+                        </div>
+                        <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-2">에이전트 스킬</h3>
+                        <p class="text-xs font-mono text-indigo-600 dark:text-indigo-400 mb-4">.agents/skills/ssh-servers/SKILL.md</p>
+                        <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                            서버 상태 점검, 로그 확인, 디스크·Docker 진단 요청 시 자동으로 로드되어 안전한 래퍼 스크립트 사용법과 변경 명령 전 확인 절차를 안내합니다.
+                        </p>
+                    </div>
+
+                    <div class="feature-card light-card-hover dark-card-hover p-8 rounded-2xl bg-white dark:bg-gray-800/80 border border-slate-200 dark:border-gray-700/80 flex flex-col">
+                        <div class="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-xl mb-6">
+                            <i class="fa-solid fa-terminal"></i>
+                        </div>
+                        <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-2">PowerShell 실행 래퍼</h3>
+                        <p class="text-xs font-mono text-emerald-600 dark:text-emerald-400 mb-4">scripts/ssh-exec.ps1</p>
+                        <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                            <code class="text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-gray-900">.env</code> 값을 화면에 출력하지 않고 파싱하며, 일치하는 <code class="text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-gray-900">*.key</code>만 임시 복사·권한 잠금 후 실행 직후 영구 삭제합니다.
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Quick Setup Section -->
+            <section id="setup" class="scroll-mt-24 reveal">
+                <div class="text-center max-w-3xl mx-auto mb-14">
+                    <span class="text-xs font-bold uppercase tracking-widest text-sky-600 dark:text-sky-400">Quick Setup</span>
+                    <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white mt-2 mb-4">
+                        단 3단계로 끝나는 <span class="gradient-text">빠른 초기 설정</span>
+                    </h2>
+                    <p class="text-slate-600 dark:text-slate-400">
+                        Windows PowerShell(<code class="text-sm">pwsh</code>)과 OpenSSH 클라이언트만 있으면 즉시 사용할 수 있습니다.
+                    </p>
+                </div>
+
+                <!-- Prerequisites Banner -->
+                <div class="mb-8 p-5 rounded-2xl bg-white dark:bg-gray-800/70 border border-slate-200 dark:border-gray-700/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div class="flex items-center gap-3 text-sm font-bold text-slate-800 dark:text-slate-100">
+                        <i class="fa-solid fa-circle-check text-sky-500 text-lg"></i>
+                        <span>사전 요구 사항</span>
+                    </div>
+                    <div class="flex flex-wrap gap-3 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+                        <span class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-gray-900 border border-slate-200 dark:border-gray-700">
+                            <i class="fa-brands fa-windows mr-1.5 text-sky-500"></i>Windows + PowerShell (<code>pwsh</code>)
+                        </span>
+                        <span class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-gray-900 border border-slate-200 dark:border-gray-700">
+                            <i class="fa-solid fa-network-wired mr-1.5 text-indigo-500"></i>OpenSSH Client (<code>ssh</code> in PATH)
+                        </span>
+                        <span class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-gray-900 border border-slate-200 dark:border-gray-700">
+                            <i class="fa-solid fa-key mr-1.5 text-amber-500"></i>외부 로컬 디렉터리의 <code>*.key</code> 파일
+                        </span>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <!-- Step 1 & 2 -->
+                    <div class="space-y-6">
+                        <div class="feature-card light-card-hover dark-card-hover p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-slate-200 dark:border-gray-700/80">
+                            <div class="flex items-center justify-between mb-4">
+                                <div class="flex items-center gap-3">
+                                    <span class="w-8 h-8 rounded-full bg-sky-500 text-white font-bold text-sm flex items-center justify-center">1</span>
+                                    <h3 class="text-lg font-bold text-slate-900 dark:text-white">템플릿으로 <code>.env</code> 파일 생성</h3>
+                                </div>
+                                <button onclick="copyCode('cmd-copy-env', this)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-gray-900 hover:bg-sky-100 dark:hover:bg-sky-500/20 text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-300 transition-colors flex items-center gap-1.5">
+                                    <i class="fa-regular fa-copy"></i>
+                                    <span>복사</span>
+                                </button>
+                            </div>
+                            <pre id="cmd-copy-env" class="p-4 rounded-xl bg-slate-900 text-sky-300 text-xs sm:text-sm overflow-x-auto">Copy-Item .env.example .env</pre>
+                        </div>
+
+                        <div class="feature-card light-card-hover dark-card-hover p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-slate-200 dark:border-gray-700/80">
+                            <div class="flex items-center gap-3 mb-4">
+                                <span class="w-8 h-8 rounded-full bg-emerald-500 text-white font-bold text-sm flex items-center justify-center">3</span>
+                                <h3 class="text-lg font-bold text-slate-900 dark:text-white">SSH 개인 키 파일 명명 규칙</h3>
+                            </div>
+                            <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-4">
+                                <code class="text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-gray-900">SSH_KEY_PATH</code> 폴더에 서버별 <code class="text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-gray-900">*.key</code> 파일을 하나씩 배치합니다. 대소문자를 구분하지 않고 확장자를 제외한 파일명이 <code class="text-xs">_</code> 또는 <code class="text-xs">-</code>로 구분된 서버 이름으로 끝나면 자동 매칭됩니다.
+                            </p>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs font-mono">
+                                <div class="px-3 py-2.5 rounded-lg bg-slate-100 dark:bg-gray-900 text-slate-700 dark:text-emerald-300 border border-slate-200 dark:border-gray-700 flex items-center gap-2">
+                                    <i class="fa-solid fa-key text-amber-500"></i>
+                                    <span>SERVER_01.key</span>
+                                </div>
+                                <div class="px-3 py-2.5 rounded-lg bg-slate-100 dark:bg-gray-900 text-slate-700 dark:text-emerald-300 border border-slate-200 dark:border-gray-700 flex items-center gap-2">
+                                    <i class="fa-solid fa-key text-amber-500"></i>
+                                    <span>server-01.key</span>
+                                </div>
+                                <div class="px-3 py-2.5 rounded-lg bg-slate-100 dark:bg-gray-900 text-slate-700 dark:text-emerald-300 border border-slate-200 dark:border-gray-700 flex items-center gap-2">
+                                    <i class="fa-solid fa-key text-amber-500"></i>
+                                    <span>ssh-key-server-01.key</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Step 2 (.env Config) -->
+                    <div class="feature-card light-card-hover dark-card-hover p-6 rounded-2xl bg-white dark:bg-gray-800/80 border border-slate-200 dark:border-gray-700/80 flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between mb-4">
+                                <div class="flex items-center gap-3">
+                                    <span class="w-8 h-8 rounded-full bg-indigo-500 text-white font-bold text-sm flex items-center justify-center">2</span>
+                                    <h3 class="text-lg font-bold text-slate-900 dark:text-white"><code>.env</code> 서버 및 접속 정보 설정</h3>
+                                </div>
+                                <button onclick="copyCode('env-sample', this)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-gray-900 hover:bg-sky-100 dark:hover:bg-sky-500/20 text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-300 transition-colors flex items-center gap-1.5">
+                                    <i class="fa-regular fa-copy"></i>
+                                    <span>복사</span>
+                                </button>
+                            </div>
+                            <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">
+                                대상 서버를 <code class="text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-gray-900">SERVER_NAME=&lt;IPv4_ADDRESS&gt;</code> 형식으로 추가하고 공통 SSH 접속 설정을 입력합니다.
+                            </p>
+                            <div class="terminal-window">
+                                <div class="terminal-header">
+                                    <div class="flex items-center gap-2">
+                                        <span class="terminal-dot dot-red"></span>
+                                        <span class="terminal-dot dot-yellow"></span>
+                                        <span class="terminal-dot dot-green"></span>
+                                        <span class="ml-2 text-xs font-mono text-slate-600 dark:text-slate-400">.env</span>
+                                    </div>
+                                    <span class="text-[11px] font-mono text-rose-500 font-semibold">
+                                        <i class="fa-solid fa-ban mr-1"></i>Git 제외 대상
+                                    </span>
+                                </div>
+                                <pre id="env-sample" class="p-5 bg-[#0d1117] text-slate-200 text-xs sm:text-sm leading-relaxed overflow-x-auto"><span class="text-slate-500"># Servers</span>
+<span class="text-sky-400">SERVER_01</span>=<span class="text-emerald-300">192.0.2.10</span>
+<span class="text-sky-400">SERVER_02</span>=<span class="text-emerald-300">192.0.2.11</span>
+
+<span class="text-slate-500"># Credentials</span>
+<span class="text-indigo-300">USER_NAME</span>=<span class="text-amber-300">ubuntu</span>
+<span class="text-indigo-300">SSH_PORT</span>=<span class="text-amber-300">22</span>
+<span class="text-indigo-300">SSH_KEY_PATH</span>=<span class="text-amber-300">C:\path\to\your\ssh-keys</span></pre>
+                            </div>
+                        </div>
+                        <div class="mt-4 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
+                            <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
+                            <span><code>.env</code> 파일과 모든 키 파일(<code>*.key</code>, <code>*.pem</code> 등)은 <code>.gitignore</code>에 의해 자동으로 Git 추적에서 제외됩니다.</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Usage Section -->
+            <section id="usage" class="scroll-mt-24 reveal">
+                <div class="text-center max-w-3xl mx-auto mb-12">
+                    <span class="text-xs font-bold uppercase tracking-widest text-sky-600 dark:text-sky-400">Usage</span>
+                    <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white mt-2 mb-4">
+                        간결한 명령으로 <span class="gradient-text">다중 서버 동시 제어</span>
+                    </h2>
+                    <p class="text-slate-600 dark:text-slate-400">
+                        저장소 루트 디렉터리에서 PowerShell(<code class="text-sm">pwsh</code>)로 실행하거나 AI 에이전트에게 자연어로 서버 점검을 요청하세요.
+                    </p>
+                </div>
+
+                <!-- Interactive Usage Terminal -->
+                <div class="max-w-4xl mx-auto">
+                    <div class="flex flex-wrap justify-center gap-2 mb-6" role="tablist">
+                        <button onclick="selectUsageTab('list', this)" class="usage-tab px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-sky-500 text-white shadow-md shadow-sky-500/25 transition-all">
+                            <i class="fa-solid fa-list-ul mr-1.5"></i>서버 목록 조회
+                        </button>
+                        <button onclick="selectUsageTab('all', this)" class="usage-tab px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-gray-700 hover:border-sky-400 transition-all">
+                            <i class="fa-solid fa-server mr-1.5"></i>전체 서버 실행
+                        </button>
+                        <button onclick="selectUsageTab('multi', this)" class="usage-tab px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-gray-700 hover:border-sky-400 transition-all">
+                            <i class="fa-solid fa-filter mr-1.5"></i>특정 서버 실행
+                        </button>
+                        <button onclick="selectUsageTab('timeout', this)" class="usage-tab px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-gray-700 hover:border-sky-400 transition-all">
+                            <i class="fa-solid fa-stopwatch mr-1.5"></i>타임아웃 지정
+                        </button>
+                    </div>
+
+                    <div class="terminal-window">
+                        <div class="terminal-header">
+                            <div class="flex items-center gap-2">
+                                <span class="terminal-dot dot-red"></span>
+                                <span class="terminal-dot dot-yellow"></span>
+                                <span class="terminal-dot dot-green"></span>
+                                <span id="usage-title" class="ml-2 text-xs font-mono text-slate-600 dark:text-slate-400">설정된 서버 목록 조회 (서버 이름만 출력)</span>
+                            </div>
+                            <button onclick="copyCode('usage-command', this)" class="px-3 py-1 rounded-md text-xs font-semibold bg-white/80 dark:bg-gray-800 hover:bg-sky-500 hover:text-white text-slate-700 dark:text-slate-300 transition-colors flex items-center gap-1.5">
+                                <i class="fa-regular fa-copy"></i>
+                                <span>명령어 복사</span>
+                            </button>
+                        </div>
+                        <div class="p-6 bg-[#0d1117] space-y-4">
+                            <pre id="usage-command" class="text-sky-300 text-xs sm:text-sm overflow-x-auto leading-relaxed">&amp; ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" -List</pre>
+                            <div class="pt-3 border-t border-slate-800">
+                                <p id="usage-desc" class="text-xs sm:text-sm text-slate-400">
+                                    <i class="fa-solid fa-circle-info text-sky-400 mr-1.5"></i>IP나 접속 정보는 출력하지 않고 <code class="text-slate-200">.env</code>에 등록된 서버 이름 목록만 안전하게 반환합니다.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Security Design & Repo Structure Section -->
+            <section id="security" class="scroll-mt-24 reveal">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+                    <!-- Security Guarantees -->
+                    <div class="lg:col-span-7 p-8 rounded-2xl bg-white dark:bg-gray-800/80 border border-slate-200 dark:border-gray-700/80 flex flex-col justify-between">
+                        <div>
+                            <span class="text-xs font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">Security Design</span>
+                            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-2 mb-6">
+                                엄격한 보안 설계 원칙
+                            </h2>
+
+                            <div class="space-y-5">
+                                <div class="flex items-start gap-4">
+                                    <div class="w-10 h-10 shrink-0 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                                        <i class="fa-solid fa-lock"></i>
+                                    </div>
+                                    <div>
+                                        <h3 class="font-bold text-slate-900 dark:text-white mb-1">키 전용 인증 강제</h3>
+                                        <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                                            비밀번호 인증을 완전히 차단하고 키 기반 비대화형 접속만 허용합니다.
+                                        </p>
+                                        <div class="flex flex-wrap gap-1.5 mt-2 font-mono text-[11px]">
+                                            <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-gray-900 text-slate-700 dark:text-sky-300">BatchMode=yes</span>
+                                            <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-gray-900 text-slate-700 dark:text-sky-300">PasswordAuthentication=no</span>
+                                            <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-gray-900 text-slate-700 dark:text-sky-300">PubkeyAuthentication=yes</span>
+                                            <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-gray-900 text-slate-700 dark:text-sky-300">IdentitiesOnly=yes</span>
+                                            <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-gray-900 text-slate-700 dark:text-sky-300">StrictHostKeyChecking=accept-new</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-start gap-4">
+                                    <div class="w-10 h-10 shrink-0 rounded-xl bg-sky-100 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+                                        <i class="fa-solid fa-broom"></i>
+                                    </div>
+                                    <div>
+                                        <h3 class="font-bold text-slate-900 dark:text-white mb-1">임시 키 격리 및 즉시 정리</h3>
+                                        <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                                            일치하는 <code class="text-xs">*.key</code>만 고유 임시 폴더로 복사한 뒤 <code class="text-xs">icacls</code>로 현재 Windows 사용자 읽기 전용 권한만 부여하고, 실행 종료 시 <code class="text-xs">finally</code> 블록에서 즉시 삭제합니다.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-start gap-4">
+                                    <div class="w-10 h-10 shrink-0 rounded-xl bg-indigo-100 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                                        <i class="fa-solid fa-user-shield"></i>
+                                    </div>
+                                    <div>
+                                        <h3 class="font-bold text-slate-900 dark:text-white mb-1">에이전트 자격 증명 접근 원천 차단</h3>
+                                        <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                                            <code class="text-xs">GEMINI.md</code>와 <code class="text-xs">SKILL.md</code>에서 <code class="text-xs">.env</code> 열람, 키 디렉터리 탐색, 원시 IP/포트 하드코딩 호출을 명시적으로 금지합니다.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Repository Structure -->
+                    <div class="lg:col-span-5 p-8 rounded-2xl bg-white dark:bg-gray-800/80 border border-slate-200 dark:border-gray-700/80 flex flex-col justify-between">
+                        <div>
+                            <span class="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">Structure</span>
+                            <h2 class="text-2xl font-extrabold text-slate-900 dark:text-white mt-2 mb-5">
+                                저장소 구조
+                            </h2>
+                            <div class="terminal-window">
+                                <div class="terminal-header">
+                                    <div class="flex items-center gap-2">
+                                        <span class="terminal-dot dot-red"></span>
+                                        <span class="terminal-dot dot-yellow"></span>
+                                        <span class="terminal-dot dot-green"></span>
+                                        <span class="ml-2 text-xs font-mono text-slate-600 dark:text-slate-400">skill-ssh-servers/</span>
+                                    </div>
+                                </div>
+                                <pre class="p-5 bg-[#0d1117] text-slate-300 text-xs leading-6 overflow-x-auto"><span class="text-sky-400">.</span>
+├── <span class="text-indigo-300">.agents/</span>
+│   └── <span class="text-indigo-300">skills/ssh-servers/</span>
+│       ├── <span class="text-emerald-300">SKILL.md</span>
+│       └── <span class="text-indigo-300">scripts/</span>
+│           └── <span class="text-amber-300">ssh-exec.ps1</span>
+├── <span class="text-indigo-300">assets/</span>
+│   └── bear.png
+├── <span class="text-indigo-300">docs/</span>
+│   ├── <span class="text-sky-300">index.html</span>
+│   └── <span class="text-indigo-300">assets/</span>
+├── .env.example
+├── .gitignore
+├── <span class="text-emerald-300">GEMINI.md</span>
+├── README.md
+└── README_ko.md</pre>
+                            </div>
+                        </div>
+                        <div class="mt-5 flex items-center gap-3 pt-4 border-t border-slate-200 dark:border-gray-700/80">
+                            <img src="assets/bear.png" alt="skill-ssh-servers Mascot" class="w-11 h-11 object-contain" />
+                            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                                영문 <a href="https://github.com/royalahn/skill-ssh-servers/blob/main/README.md" target="_blank" rel="noopener noreferrer" class="text-sky-600 dark:text-sky-400 hover:underline font-semibold">README.md</a>와 국문 <a href="https://github.com/royalahn/skill-ssh-servers/blob/main/README_ko.md" target="_blank" rel="noopener noreferrer" class="text-sky-600 dark:text-sky-400 hover:underline font-semibold">README_ko.md</a> 문서를 모두 제공합니다.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- FAQ Section -->
+            <section id="faq" class="scroll-mt-24 reveal">
+                <div class="text-center max-w-3xl mx-auto mb-12">
+                    <span class="text-xs font-bold uppercase tracking-widest text-sky-600 dark:text-sky-400">FAQ</span>
+                    <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white mt-2 mb-4">
+                        자주 묻는 <span class="gradient-text">질문</span>
+                    </h2>
+                </div>
+
+                <div class="max-w-3xl mx-auto space-y-4">
+                    <div class="faq-item rounded-2xl bg-white dark:bg-gray-800/80 border border-slate-200 dark:border-gray-700/80 overflow-hidden">
+                        <button onclick="toggleFaq(this)" class="w-full px-6 py-5 text-left flex items-center justify-between gap-4 font-bold text-slate-900 dark:text-white hover:text-sky-600 dark:hover:text-sky-400 transition-colors">
+                            <span>AI 에이전트가 실수로 .env나 개인 키 내용을 읽을 가능성은 없나요?</span>
+                            <i class="fa-solid fa-chevron-down text-xs text-slate-400 transition-transform duration-300"></i>
+                        </button>
+                        <div class="faq-answer hidden px-6 pb-5 text-sm text-slate-600 dark:text-slate-400 leading-relaxed border-t border-slate-100 dark:border-gray-700/60 pt-4">
+                            <code class="text-xs">GEMINI.md</code> 최상단 규칙과 <code class="text-xs">SKILL.md</code> 보안 규칙이 이중으로 에이전트의 <code class="text-xs">.env</code> 열람과 SSH 키 디렉터리 조회를 금지합니다. 실제 접속에 필요한 파싱과 키 복사는 모두 <code class="text-xs">ssh-exec.ps1</code> 내부에서만 수행되며, 값은 표준 출력으로 노출되지 않습니다.
+                        </div>
+                    </div>
+
+                    <div class="faq-item rounded-2xl bg-white dark:bg-gray-800/80 border border-slate-200 dark:border-gray-700/80 overflow-hidden">
+                        <button onclick="toggleFaq(this)" class="w-full px-6 py-5 text-left flex items-center justify-between gap-4 font-bold text-slate-900 dark:text-white hover:text-sky-600 dark:hover:text-sky-400 transition-colors">
+                            <span>서버 이름과 .key 파일 이름은 정확히 일치해야 하나요?</span>
+                            <i class="fa-solid fa-chevron-down text-xs text-slate-400 transition-transform duration-300"></i>
+                        </button>
+                        <div class="faq-answer hidden px-6 pb-5 text-sm text-slate-600 dark:text-slate-400 leading-relaxed border-t border-slate-100 dark:border-gray-700/60 pt-4">
+                            정확히 같을 필요는 없습니다. 대소문자를 구분하지 않으며, 언더스코어(<code class="text-xs">_</code>)와 하이픈(<code class="text-xs">-</code>)을 호환합니다. 접두사가 붙더라도 파일명 끝부분이 서버 이름과 일치하는 <code class="text-xs">*.key</code> 파일이 정확히 1개 있으면 자동으로 선택됩니다.
+                        </div>
+                    </div>
+
+                    <div class="faq-item rounded-2xl bg-white dark:bg-gray-800/80 border border-slate-200 dark:border-gray-700/80 overflow-hidden">
+                        <button onclick="toggleFaq(this)" class="w-full px-6 py-5 text-left flex items-center justify-between gap-4 font-bold text-slate-900 dark:text-white hover:text-sky-600 dark:hover:text-sky-400 transition-colors">
+                            <span>Windows 환경에서만 동작하나요?</span>
+                            <i class="fa-solid fa-chevron-down text-xs text-slate-400 transition-transform duration-300"></i>
+                        </button>
+                        <div class="faq-answer hidden px-6 pb-5 text-sm text-slate-600 dark:text-slate-400 leading-relaxed border-t border-slate-100 dark:border-gray-700/60 pt-4">
+                            현재 <code class="text-xs">ssh-exec.ps1</code>는 임시 키 파일 권한을 제한하기 위해 Windows 전용 <code class="text-xs">icacls</code>와 <code class="text-xs">WindowsIdentity</code>를 사용하므로 Windows 환경에서 실행해야 합니다. 대상 원격 서버는 표준 SSH를 지원하는 모든 Linux 서버를 사용할 수 있습니다.
+                        </div>
+                    </div>
+
+                    <div class="faq-item rounded-2xl bg-white dark:bg-gray-800/80 border border-slate-200 dark:border-gray-700/80 overflow-hidden">
+                        <button onclick="toggleFaq(this)" class="w-full px-6 py-5 text-left flex items-center justify-between gap-4 font-bold text-slate-900 dark:text-white hover:text-sky-600 dark:hover:text-sky-400 transition-colors">
+                            <span>GitHub에 푸시할 때 .env나 개인 키가 올라갈 위험은 없나요?</span>
+                            <i class="fa-solid fa-chevron-down text-xs text-slate-400 transition-transform duration-300"></i>
+                        </button>
+                        <div class="faq-answer hidden px-6 pb-5 text-sm text-slate-600 dark:text-slate-400 leading-relaxed border-t border-slate-100 dark:border-gray-700/60 pt-4">
+                            <code class="text-xs">.gitignore</code>에 <code class="text-xs">.env</code>, <code class="text-xs">.env.*</code>(<code class="text-xs">.env.example</code> 제외), <code class="text-xs">*.key</code>, <code class="text-xs">*.pem</code>, <code class="text-xs">*.ppk</code>, <code class="text-xs">keys/</code>, <code class="text-xs">secrets/</code>, 압축·백업 파일 등이 포괄적으로 등록되어 있어 실수로 스테이징되는 것을 방지합니다.
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- Footer Section -->
+    <footer class="border-t border-slate-200 dark:border-gray-800 py-10 mt-auto bg-white dark:bg-gray-900/50">
+        <div class="max-w-7xl mx-auto px-6 sm:px-12 lg:px-24 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-2 text-slate-600 dark:text-slate-400 text-sm font-medium">
+                <i class="fa-solid fa-bolt text-xl"></i>
+                <span>&copy; 2026 skill-ssh-servers. Open source project.</span>
+            </div>
+            <div class="text-slate-400 dark:text-slate-500 text-xs">
+                Generated by AI Coding Assistant
+            </div>
+        </div>
+    </footer>
+
+    <!-- Scripts -->
+    <script>
+        // Scroll reveal animation
+        function reveal() {
+            var reveals = document.querySelectorAll(".reveal");
+            for (var i = 0; i < reveals.length; i++) {
+                var windowHeight = window.innerHeight;
+                var elementTop = reveals[i].getBoundingClientRect().top;
+                var elementVisible = 100;
+                if (elementTop < windowHeight - elementVisible) {
+                    reveals[i].classList.add("active");
+                }
+            }
+        }
+        window.addEventListener("scroll", reveal);
+        // Trigger once on load
+        setTimeout(reveal, 100);
+
+        // Usage tab data
+        const usageData = {
+            list: {
+                title: '설정된 서버 목록 조회 (서버 이름만 출력)',
+                command: '& ".agents\\skills\\ssh-servers\\scripts\\ssh-exec.ps1" -List',
+                desc: 'IP나 접속 정보는 출력하지 않고 .env에 등록된 서버 이름 목록만 안전하게 반환합니다.'
+            },
+            all: {
+                title: '모든 서버에서 명령 실행',
+                command: '& ".agents\\skills\\ssh-servers\\scripts\\ssh-exec.ps1" -Server all -Command "uptime"',
+                desc: '.env에 등록된 모든 서버에 순차적으로 접속해 결과를 === <SERVER> === 섹션으로 출력합니다.'
+            },
+            multi: {
+                title: '특정 서버에서만 명령 실행 (쉼표로 구분)',
+                command: '& ".agents\\skills\\ssh-servers\\scripts\\ssh-exec.ps1" -Server "SERVER_01,SERVER_02" -Command "df -h"',
+                desc: '쉼표(,)로 구분해 원하는 서버만 선택적으로 지정하여 명령을 실행할 수 있습니다.'
+            },
+            timeout: {
+                title: '연결 타임아웃 지정 (기본값: 10초)',
+                command: '& ".agents\\skills\\ssh-servers\\scripts\\ssh-exec.ps1" -Server "SERVER_01" -Command "uptime" -Timeout 15',
+                desc: '네트워크 응답이 느린 서버의 경우 -Timeout 옵션(초 단위)으로 연결 대기 시간을 조정할 수 있습니다.'
+            }
+        };
+
+        function selectUsageTab(key, btn) {
+            const item = usageData[key];
+            if (!item) return;
+
+            document.getElementById('usage-title').textContent = item.title;
+            document.getElementById('usage-command').textContent = item.command;
+            document.getElementById('usage-desc').innerHTML =
+                '<i class="fa-solid fa-circle-info text-sky-400 mr-1.5"></i>' + item.desc;
+
+            document.querySelectorAll('.usage-tab').forEach(function (tab) {
+                tab.className = 'usage-tab px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-gray-700 hover:border-sky-400 transition-all';
+            });
+            btn.className = 'usage-tab px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-sky-500 text-white shadow-md shadow-sky-500/25 transition-all';
+        }
+
+        // Copy to clipboard helper
+        function copyCode(elementId, button) {
+            const el = document.getElementById(elementId);
+            if (!el) return;
+            const text = el.innerText.trim();
+            navigator.clipboard.writeText(text).then(function () {
+                const original = button.innerHTML;
+                button.innerHTML = '<i class="fa-solid fa-check text-emerald-500"></i><span>복사됨</span>';
+                setTimeout(function () {
+                    button.innerHTML = original;
+                }, 1800);
+            });
+        }
+
+        // FAQ accordion toggle
+        function toggleFaq(button) {
+            const answer = button.nextElementSibling;
+            const icon = button.querySelector('i');
+            const isHidden = answer.classList.contains('hidden');
+            answer.classList.toggle('hidden');
+            if (icon) {
+                icon.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
+            }
+        }
+    </script>
+</body>
+</html>
