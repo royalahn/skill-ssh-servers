@@ -3,6 +3,12 @@
 </div>
 
 <div align="center">
+  <a href="https://github.com/royalahn/skill-ssh-servers">
+    <img src="assets/bear.png" alt="skill-ssh-servers Mascot" width="120" />
+  </a>
+
+  <br />
+
   <h1>skill-ssh-servers</h1>
 
   <p>
@@ -122,6 +128,8 @@ Run all commands from the repository root with PowerShell (`pwsh`):
 │           ├── SKILL.md
 │           └── scripts/
 │               └── ssh-exec.ps1
+├── assets/
+│   └── bear.png
 ├── .env.example
 ├── .gitignore
 ├── GEMINI.md
