@@ -41,7 +41,7 @@
 * **에이전트 스킬 (`.agents/skills/ssh-servers/SKILL.md`)**:
   * AI 에이전트가 내장된 헬퍼 스크립트만을 사용해 원격 Linux 서버를 점검하고 관리하도록 안내합니다.
 * **PowerShell 실행 래퍼 (`.agents/skills/ssh-servers/scripts/ssh-exec.ps1`)**:
-  * 값을 출력하지 않고 `.env`를 파싱하며, SSH 키 전용 인증을 강제하고, 임시 키 파일 권한을 제한한 뒤 실행 직후 즉시 삭제합니다.
+  * 값을 출력하지 않고 `servers.env`에서 서버 IP를, `.env`에서 자격 증명을 읽어오며, SSH 키 전용 인증을 강제하고 임시 키 파일 권한을 제한한 뒤 실행 직후 즉시 삭제합니다.
 
 ---
 
@@ -52,19 +52,24 @@
 * **OpenSSH 클라이언트** (`PATH`에서 `ssh` 명령 사용 가능)
 * 이 저장소 외부의 로컬 디렉터리에 저장된 **SSH 개인 키 파일 (`*.key`)**
 
-### 1. 템플릿으로 `.env` 생성
+### 1. 템플릿으로 `servers.env`와 `.env` 생성
 ```powershell
+Copy-Item servers.env.example servers.env
 Copy-Item .env.example .env
 ```
 
-### 2. `.env` 파일 설정
-대상 서버(`SERVER_NAME=<IPv4_ADDRESS>` 형식)와 SSH 접속 정보를 입력합니다.
+### 2. `servers.env` 및 `.env` 파일 설정
+`servers.env`에 대상 서버(`SERVER_NAME=<IP_OR_HOST>` 형식)를 입력합니다.
 
 ```dotenv
 # Servers
 SERVER_01=192.0.2.10
 SERVER_02=192.0.2.11
+```
 
+`.env`에 SSH 접속 자격 증명과 키 경로를 입력합니다.
+
+```dotenv
 # Credentials
 USER_NAME=ubuntu
 SSH_PORT=22
@@ -77,7 +82,7 @@ SSH_KEY_PATH=C:\path\to\your\ssh-keys
 * `server-01.key`
 * `ssh-key-server-01.key`
 
-> **Tip:** `.env` 파일과 개인 키 파일은 절대 Git에 포함하지 마세요. 두 항목 모두 [`.gitignore`](.gitignore)에서 제외되도록 설정되어 있습니다.
+> **Tip:** `servers.env`, `.env` 및 개인 키 파일은 절대 Git에 포함하지 마세요. 모두 [`.gitignore`](.gitignore)에서 제외되도록 설정되어 있습니다.
 
 ---
 
@@ -134,5 +139,6 @@ SSH_KEY_PATH=C:\path\to\your\ssh-keys
 ├── .gitignore
 ├── GEMINI.md
 ├── README.md
-└── README_ko.md
+├── README_ko.md
+└── servers.env.example
 ```

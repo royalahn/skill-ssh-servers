@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-  Safely execute commands on Linux servers configured in the workspace .env file
-  using SSH key-only authentication without exposing credentials.
+  Safely execute commands on Linux servers configured in servers.env using
+  credentials from .env and SSH key-only authentication without exposing secrets.
 #>
 [CmdletBinding()]
 param(
@@ -21,40 +21,47 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-# Locate workspace .env relative to .agents/skills/ssh-servers/scripts/
-$workspaceRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..\..")).Path
-$envFile = Join-Path $workspaceRoot ".env"
+function Read-EnvFile([string]$Path) {
+    $map = [ordered]@{}
+    foreach ($rawLine in (Get-Content -LiteralPath $Path)) {
+        $line = $rawLine.Trim()
+        if (-not $line -or $line.StartsWith("#")) { continue }
+        $idx = $line.IndexOf("=")
+        if ($idx -lt 1) { continue }
 
-if (-not (Test-Path -LiteralPath $envFile)) {
-    Write-Error "Environment file not found: $envFile"
+        $key = $line.Substring(0, $idx).Trim()
+        $val = $line.Substring($idx + 1).Trim()
+        if ($val.Length -ge 2 -and (
+            ($val.StartsWith('"') -and $val.EndsWith('"')) -or
+            ($val.StartsWith("'") -and $val.EndsWith("'"))
+        )) {
+            $val = $val.Substring(1, $val.Length - 2)
+        }
+        $map[$key] = $val
+    }
+    return $map
+}
+
+# Locate workspace servers.env and .env relative to .agents/skills/ssh-servers/scripts/
+$workspaceRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..\..")).Path
+$serversFile   = Join-Path $workspaceRoot "servers.env"
+$envFile       = Join-Path $workspaceRoot ".env"
+
+if (-not (Test-Path -LiteralPath $serversFile)) {
+    Write-Error "Servers file not found: $serversFile"
     exit 1
 }
 
-# Parse .env without printing any values
-$config = @{}
+# Parse servers.env without printing any values
 $servers = [ordered]@{}
-
-foreach ($rawLine in (Get-Content -LiteralPath $envFile)) {
-    $line = $rawLine.Trim()
-    if (-not $line -or $line.StartsWith("#")) { continue }
-    $idx = $line.IndexOf("=")
-    if ($idx -lt 1) { continue }
-
-    $key = $line.Substring(0, $idx).Trim()
-    $val = $line.Substring($idx + 1).Trim()
-    if (($val.StartsWith('"') -and $val.EndsWith('"')) -or ($val.StartsWith("'") -and $val.EndsWith("'"))) {
-        $val = $val.Substring(1, $val.Length - 2)
-    }
-
-    if ($key -in @("USER_NAME", "SSH_PORT", "SSH_KEY_PATH")) {
-        $config[$key] = $val
-    } elseif ($val -match '^\d{1,3}(\.\d{1,3}){3}$') {
-        $servers[$key] = $val
+foreach ($entry in (Read-EnvFile -Path $serversFile).GetEnumerator()) {
+    if (-not [string]::IsNullOrWhiteSpace($entry.Value)) {
+        $servers[$entry.Key] = $entry.Value
     }
 }
 
 if ($servers.Count -eq 0) {
-    Write-Error "No servers found in .env."
+    Write-Error "No servers found in servers.env."
     exit 1
 }
 
@@ -66,6 +73,19 @@ if ($List) {
 if ([string]::IsNullOrWhiteSpace($Command)) {
     Write-Error "Specify -Command <cmd> or use -List."
     exit 1
+}
+
+if (-not (Test-Path -LiteralPath $envFile)) {
+    Write-Error "Environment file not found: $envFile"
+    exit 1
+}
+
+# Parse .env without printing any values
+$config = @{}
+foreach ($entry in (Read-EnvFile -Path $envFile).GetEnumerator()) {
+    if ($entry.Key -in @("USER_NAME", "SSH_PORT", "SSH_KEY_PATH")) {
+        $config[$entry.Key] = $entry.Value
+    }
 }
 
 foreach ($required in @("USER_NAME", "SSH_PORT", "SSH_KEY_PATH")) {

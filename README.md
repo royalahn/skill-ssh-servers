@@ -41,7 +41,7 @@
 * **Agent Skill (`.agents/skills/ssh-servers/SKILL.md`)**:
   * Guides AI agents to inspect and manage remote Linux servers exclusively through the bundled helper script.
 * **PowerShell Execution Wrapper (`.agents/skills/ssh-servers/scripts/ssh-exec.ps1`)**:
-  * Parses `.env` without printing values, enforces SSH key-only authentication, locks down temporary key permissions, and deletes temporary files immediately after execution.
+  * Resolves target server IPs from `servers.env` and credentials from `.env` without printing values, enforces SSH key-only authentication, locks down temporary key permissions, and deletes temporary files immediately after execution.
 
 ---
 
@@ -52,19 +52,24 @@
 * **OpenSSH Client** (`ssh` available in `PATH`)
 * **SSH private key files (`*.key`)** stored in a local directory outside this repository
 
-### 1. Create `.env` from the template
+### 1. Create `servers.env` and `.env` from the templates
 ```powershell
+Copy-Item servers.env.example servers.env
 Copy-Item .env.example .env
 ```
 
-### 2. Configure `.env`
-Add your target servers (`SERVER_NAME=<IPv4_ADDRESS>`) and SSH connection settings:
+### 2. Configure `servers.env` and `.env`
+Add your target servers (`SERVER_NAME=<IP_OR_HOST>`) in `servers.env`:
 
 ```dotenv
 # Servers
 SERVER_01=192.0.2.10
 SERVER_02=192.0.2.11
+```
 
+Add your SSH credentials and key directory in `.env`:
+
+```dotenv
 # Credentials
 USER_NAME=ubuntu
 SSH_PORT=22
@@ -77,7 +82,7 @@ Place one matching `*.key` file per server inside `SSH_KEY_PATH`. The script mat
 * `server-01.key`
 * `ssh-key-server-01.key`
 
-> **Tip:** Never track `.env` or private key files in Git. Both are already excluded in [`.gitignore`](.gitignore).
+> **Tip:** Never track `servers.env`, `.env`, or private key files in Git. All of them are already excluded in [`.gitignore`](.gitignore).
 
 ---
 
@@ -134,5 +139,6 @@ Run all commands from the repository root with PowerShell (`pwsh`):
 ├── .gitignore
 ├── GEMINI.md
 ├── README.md
-└── README_ko.md
+├── README_ko.md
+└── servers.env.example
 ```

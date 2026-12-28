@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+servers.env
 *.secret
 *.secrets
 *credentials*
@@ -41,6 +42,7 @@ secrets/
 # Logs & temporary files
 *.log
 logs/
+incidents/
 tmp/
 temp/
 *.tmp

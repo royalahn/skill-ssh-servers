@@ -19,17 +19,17 @@ PowerShell helper script [ssh-exec.ps1](./scripts/ssh-exec.ps1).
   the SSH key directory (such as password scripts or archives).
 - **Never** invoke `ssh` directly with hardcoded IPs, ports, passwords, or key
   paths.
-- Always delegate connection setup, `.env` parsing, and key handling to
-  `ssh-exec.ps1`. The script enforces key-only authentication
-  (`BatchMode=yes`, `PasswordAuthentication=no`, `IdentitiesOnly=yes`),
-  restricts permissions on temporary key copies, and deletes them immediately
-  after execution.
+- Always delegate connection setup, `servers.env` (server hosts/IPs) and `.env`
+  (credentials) parsing, and key handling to `ssh-exec.ps1`. The script enforces
+  key-only authentication (`BatchMode=yes`, `PasswordAuthentication=no`,
+  `IdentitiesOnly=yes`), restricts permissions on temporary key copies, and
+  deletes them immediately after execution.
 
 ## Usage
 
 Run all commands from the workspace root with PowerShell (`pwsh`):
 
-1. **List available servers** (returns server names only):
+1. **List available servers** (reads `servers.env` and returns server names only):
    ```powershell
    & ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" -List
    ```
