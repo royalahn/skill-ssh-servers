@@ -12,15 +12,15 @@
   <h1>Skill SSH Servers</h1>
 
   <p>
-    <strong>Safe, key-only SSH remote execution for AI coding agents.</strong><br />
-    Inspect and manage Linux servers through an isolated PowerShell wrapper—without ever exposing credentials or private keys.
+    <strong>Safe SSH remote execution for AI coding agents.</strong><br />
+    Inspect and manage Linux servers through an isolated shell wrapper—without ever exposing credentials or private keys.
   </p>
 
   <p>
     <a href="https://github.com/royalahn/skill-ssh-servers/stargazers"><img src="https://img.shields.io/github/stars/royalahn/skill-ssh-servers?style=for-the-badge&logo=github&color=18181b" alt="GitHub Stars" /></a>
-    <a href=".agents/skills/ssh-servers/scripts/ssh-exec.ps1"><img src="https://img.shields.io/badge/PowerShell-Windows-5391FE?style=for-the-badge&logo=powershell&logoColor=white" alt="PowerShell" /></a>
+    <a href=".agents/skills/ssh-servers/scripts/ssh-exec.sh"><img src="https://img.shields.io/badge/Shell-macOS%20%2F%20Linux-18181b?style=for-the-badge&logo=apple&logoColor=white" alt="Shell macOS / Linux" /></a>
     <a href=".agents/skills/ssh-servers/SKILL.md"><img src="https://img.shields.io/badge/Agent-Skill-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white" alt="Agent Skill" /></a>
-    <a href="#-security-design"><img src="https://img.shields.io/badge/SSH-Key_Only-34A853?style=for-the-badge&logo=linux&logoColor=white" alt="SSH Key Only" /></a>
+    <a href="#-security-design"><img src="https://img.shields.io/badge/SSH-Key_or_Password-34A853?style=for-the-badge&logo=linux&logoColor=white" alt="SSH Auth" /></a>
   </p>
 
   <p>
@@ -40,22 +40,24 @@
   * Prohibits AI agents from reading `.env`, listing or inspecting the SSH key directory, accessing private keys, or invoking `ssh` directly.
 * **Agent Skill (`.agents/skills/ssh-servers/SKILL.md`)**:
   * Guides AI agents to inspect and manage remote Linux servers exclusively through the bundled helper script.
-* **PowerShell Execution Wrapper (`.agents/skills/ssh-servers/scripts/ssh-exec.ps1`)**:
-  * Resolves target server IPs from `servers.env` and credentials from `.env` without printing values, enforces SSH key-only authentication, locks down temporary key permissions, and deletes temporary files immediately after execution.
+* **Shell Execution Wrapper (`.agents/skills/ssh-servers/scripts/ssh-exec.sh`)**:
+  * Resolves target server IPs from `servers.env` and credentials from `.env` without printing values.
+  * When `SSH_KEY_PATH` is set, enforces SSH key-only authentication, locks down temporary key permissions (`chmod 400`), and deletes temporary files immediately after execution.
+  * When `SSH_KEY_PATH` is empty or unset, falls back to `PASSWORD` authentication via OpenSSH's `SSH_ASKPASS` mechanism without writing the password to disk or exposing it in process arguments.
 
 ---
 
 ## 🔧 Quick Setup
 
 ### Prerequisites
-* **Windows** with PowerShell (`pwsh`)
-* **OpenSSH Client** (`ssh` available in `PATH`)
-* **SSH private key files (`*.key`)** stored in a local directory outside this repository
+* **macOS** (or Linux) with `bash`
+* **OpenSSH Client** (`ssh` available in `PATH`; OpenSSH 8.4+ required for `PASSWORD` fallback via `SSH_ASKPASS_REQUIRE`)
+* **SSH private key files (`*.key`)** stored in a local directory outside this repository, **or** an SSH login `PASSWORD` in `.env`
 
 ### 1. Create `servers.env` and `.env` from the templates
-```powershell
-Copy-Item servers.env.example servers.env
-Copy-Item .env.example .env
+```bash
+cp servers.env.example servers.env
+cp .env.example .env
 ```
 
 ### 2. Configure `servers.env` and `.env`
@@ -67,16 +69,20 @@ SERVER_01=192.0.2.10
 SERVER_02=192.0.2.11
 ```
 
-Add your SSH credentials and key directory in `.env`:
+Add your SSH credentials in `.env`:
 
 ```dotenv
 # Credentials
 USER_NAME=ubuntu
 SSH_PORT=22
-SSH_KEY_PATH=C:\path\to\your\ssh-keys
+SSH_KEY_PATH=/path/to/your/ssh-keys
+PASSWORD=
 ```
 
-### 3. Prepare SSH key files
+* If `SSH_KEY_PATH` is set, key-only authentication is used (`PASSWORD` is ignored).
+* If `SSH_KEY_PATH` is left empty, `PASSWORD` is used for password authentication.
+
+### 3. Prepare SSH key files (when using `SSH_KEY_PATH`)
 Place one matching `*.key` file per server inside `SSH_KEY_PATH`. The script matches filenames (case-insensitively) whose base name ends with the server name using `_` or `-`:
 * `SERVER_01.key`
 * `server-01.key`
@@ -88,36 +94,38 @@ Place one matching `*.key` file per server inside `SSH_KEY_PATH`. The script mat
 
 ## 🚀 Usage
 
-Run all commands from the repository root with PowerShell (`pwsh`):
+Run all commands from the repository root in a shell (`bash`/`zsh`):
 
 ### List configured servers
-```powershell
-& ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" -List
+```bash
+./.agents/skills/ssh-servers/scripts/ssh-exec.sh --list
 ```
 
 ### Run a command on all servers
-```powershell
-& ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" -Server all -Command "uptime"
+```bash
+./.agents/skills/ssh-servers/scripts/ssh-exec.sh --server all --command "uptime"
 ```
 
 ### Run a command on specific servers (comma-separated)
-```powershell
-& ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" -Server "SERVER_01,SERVER_02" -Command "df -h"
+```bash
+./.agents/skills/ssh-servers/scripts/ssh-exec.sh --server "SERVER_01,SERVER_02" --command "df -h"
 ```
 
 ### Set a custom connection timeout (default: `10` seconds)
-```powershell
-& ".agents\skills\ssh-servers\scripts\ssh-exec.ps1" -Server "SERVER_01" -Command "uptime" -Timeout 15
+```bash
+./.agents/skills/ssh-servers/scripts/ssh-exec.sh --server "SERVER_01" --command "uptime" --timeout 15
 ```
 
 ---
 
 ## 🔒 Security Design
 
-* **Key-Only Authentication**:
-  * Enforces `BatchMode=yes`, `PasswordAuthentication=no`, `PubkeyAuthentication=yes`, `IdentitiesOnly=yes`, and `StrictHostKeyChecking=accept-new`.
-* **Isolated Temporary Keys**:
-  * Copies the matched `*.key` file into a unique temporary directory, restricts NTFS permissions to read-only for the current Windows user via `icacls`, and removes the directory in a `finally` block right after execution.
+* **Key-First Authentication**:
+  * When `SSH_KEY_PATH` is configured, enforces `BatchMode=yes`, `PasswordAuthentication=no`, `PubkeyAuthentication=yes`, `IdentitiesOnly=yes`, and `StrictHostKeyChecking=accept-new`.
+* **Safe Password Fallback**:
+  * When `SSH_KEY_PATH` is empty, authenticates with `PASSWORD` using OpenSSH `SSH_ASKPASS` (`SSH_ASKPASS_REQUIRE=force`, `NumberOfPasswordPrompts=1`). The password is passed only via a per-command environment variable—never written to disk and never exposed in CLI arguments.
+* **Isolated Temporary Files**:
+  * Temporary key copies (`chmod 400`) and temporary askpass helpers (`chmod 700`) live in a `chmod 700` temp directory that is removed automatically on exit (`trap ... EXIT INT TERM`).
 * **Zero Credential Exposure to Agents**:
   * `GEMINI.md` and `SKILL.md` strictly isolate `.env` and the SSH key directory from AI agent access.
 
@@ -132,7 +140,8 @@ Run all commands from the repository root with PowerShell (`pwsh`):
 │       └── ssh-servers/
 │           ├── SKILL.md
 │           └── scripts/
-│               └── ssh-exec.ps1
+│               ├── ssh-exec.ps1
+│               └── ssh-exec.sh
 ├── assets/
 │   └── bear.png
 ├── .env.example
